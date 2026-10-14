@@ -1,0 +1,23 @@
+# --- Runtime data: never commit ---
+# Wordlists, uploaded hashes, and per-job output (recovered passwords + target
+# hashes) are sensitive and/or large. Keep the folder skeleton, ignore contents.
+/data/*
+!/data/jobs/
+!/data/uploads/
+!/data/wordlists/
+!/data/rules/
+/data/jobs/*
+/data/uploads/*
+/data/wordlists/*
+/data/rules/*
+!/data/jobs/.gitkeep
+!/data/uploads/.gitkeep
+!/data/wordlists/.gitkeep
+!/data/rules/.gitkeep
+
+# --- hashcat: not shipped here; clone & build it yourself (see README) ---
+/hashcat/
+
+# --- misc ---
+*.log
+node_modules/

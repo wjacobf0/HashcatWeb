@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HashcatWeb</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --panel2:#1f242d; --line:#2a313c;
+          --fg:#e6edf3; --mut:#8b949e; --acc:#2f81f7; --ok:#3fb950; --warn:#d29922; --err:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex;
+           align-items:baseline; gap:14px; background:var(--panel); }
+  header h1 { font-size:18px; margin:0; letter-spacing:.5px; }
+  header .env { color:var(--mut); font-size:12px; }
+  .wrap { display:grid; grid-template-columns:380px 1fr; gap:18px; padding:18px; align-items:start; }
+  @media(max-width:820px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .panel h2 { margin:0 0 12px; font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--mut); }
+  label { display:block; font-size:12px; color:var(--mut); margin:10px 0 4px; }
+  input,select,textarea { width:100%; background:var(--panel2); color:var(--fg); border:1px solid var(--line);
+          border-radius:6px; padding:8px; font:inherit; }
+  textarea { resize:vertical; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .seg { display:flex; gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; margin-top:4px; }
+  .seg button { flex:1; background:var(--panel2); color:var(--fg); border:0; padding:8px; cursor:pointer; }
+  .seg button.on { background:var(--acc); color:#fff; }
+  .combo { position:relative; }
+  .combo-list { position:absolute; z-index:20; left:0; right:0; top:calc(100% + 3px);
+    background:var(--panel2); border:1px solid var(--line); border-radius:6px; max-height:280px;
+    overflow:auto; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  .combo-item { padding:7px 9px; cursor:pointer; border-bottom:1px solid var(--line); }
+  .combo-item:last-child { border-bottom:0; }
+  .combo-item.active, .combo-item:hover { background:var(--acc); color:#fff; }
+  .combo-item .num { color:var(--mut); font-family:ui-monospace,monospace; margin-right:8px; }
+  .combo-item .cat { color:var(--mut); font-size:11px; }
+  .combo-item.active .num,.combo-item:hover .num,
+  .combo-item.active .cat,.combo-item:hover .cat { color:#dbeafe; }
+  .combo-item .dep { color:var(--warn); font-size:10px; margin-left:6px; text-transform:uppercase; }
+  .combo-empty { padding:10px; color:var(--mut); font-size:12px; }
+  .fmt { margin-top:6px; font-size:11px; color:var(--mut); word-break:break-all; }
+  .fmt code { background:var(--panel2); padding:2px 6px; border-radius:4px; color:var(--fg);
+    font-family:ui-monospace,monospace; display:inline-block; margin-top:2px; }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:10px 14px;
+         font:inherit; font-weight:600; cursor:pointer; width:100%; margin-top:14px; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn.small { width:auto; padding:5px 10px; margin:0; font-weight:500; font-size:12px; }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--fg); }
+  .btn.danger { background:transparent; border:1px solid var(--err); color:var(--err); }
+  .btn.danger:hover { background:var(--err); color:#fff; }
+  .msg { margin-top:10px; font-size:12px; min-height:16px; }
+  .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  .job { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  .job .top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .job .name { font-weight:600; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:20px; text-transform:uppercase; letter-spacing:.4px; }
+  .b-running{ background:rgba(47,129,247,.15); color:var(--acc); }
+  .b-queued { background:rgba(139,148,158,.15); color:var(--mut); }
+  .b-cracked{ background:rgba(63,185,80,.15); color:var(--ok); }
+  .b-partial{ background:rgba(63,185,80,.12); color:var(--ok); border:1px solid rgba(210,153,34,.5); }
+  .b-exhausted{ background:rgba(210,153,34,.15); color:var(--warn); }
+  .b-stopped{ background:rgba(139,148,158,.15); color:var(--mut); }
+  .b-error  { background:rgba(248,81,73,.15); color:var(--err); }
+  .meta { color:var(--mut); font-size:12px; margin-top:2px; }
+  .bar { height:6px; background:var(--panel2); border-radius:4px; overflow:hidden; margin:10px 0 8px; }
+  .bar > div { height:100%; background:var(--acc); width:0; transition:width .4s; }
+  .stats { display:flex; gap:18px; flex-wrap:wrap; font-size:12px; color:var(--mut); }
+  .stats b { color:var(--fg); font-weight:600; }
+  .actions { display:flex; gap:8px; margin-top:10px; }
+  .cracked { margin-top:10px; background:#0b0e13; border:1px solid var(--line); border-radius:6px;
+             padding:8px 10px; font-size:12px; max-height:300px; overflow:auto; }
+  .cr-head { display:flex; justify-content:space-between; align-items:center; gap:10px;
+             margin-bottom:6px; color:var(--mut); font-size:11px; }
+  .cr-empty, .cr-loading { color:var(--mut); font-family:ui-monospace,monospace; }
+  .cr-row { border-top:1px solid var(--line); padding:8px 0; }
+  .cr-row:first-of-type { border-top:0; }
+  .cr-pw { display:flex; align-items:center; gap:8px; }
+  .cr-pw-val { flex:1; min-width:0; font-family:ui-monospace,Menlo,Consolas,monospace;
+               font-size:15px; font-weight:600; color:var(--ok); word-break:break-all; user-select:all; }
+  .cr-nopw { color:var(--mut); font-weight:400; font-style:italic; font-size:12px; }
+  .cr-hash { display:flex; align-items:baseline; gap:8px; margin-top:5px;
+             color:var(--mut); font-family:ui-monospace,monospace; font-size:11px; }
+  .cr-hash-label { flex:none; text-transform:uppercase; letter-spacing:.4px; font-size:9px;
+                   border:1px solid var(--line); border-radius:3px; padding:1px 5px; color:var(--mut); }
+  .cr-hash-val { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+                 cursor:pointer; }
+  .cr-hash.open .cr-hash-val { white-space:normal; word-break:break-all; }
+  .cr-copy { flex:none; background:var(--panel2); color:var(--fg); border:1px solid var(--line);
+             border-radius:4px; padding:2px 9px; font:inherit; font-size:11px; cursor:pointer; }
+  .cr-copy:hover { border-color:var(--acc); color:var(--acc); }
+  .cr-copy.mini { padding:1px 7px; font-size:10px; }
+  .errbox { margin-top:10px; background:rgba(248,81,73,.08); border:1px solid rgba(248,81,73,.4);
+            border-radius:6px; padding:8px 10px; font-family:ui-monospace,monospace; font-size:12px;
+            white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; color:var(--err); }
+  .errbox .hint { color:var(--mut); margin-top:6px; display:block; }
+  .logbox { margin-top:10px; background:#0b0e13; border:1px solid var(--line); border-radius:6px;
+            padding:8px; font-family:ui-monospace,monospace; font-size:11px; white-space:pre-wrap;
+            word-break:break-word; max-height:300px; overflow:auto; color:var(--mut); }
+  .empty { color:var(--mut); text-align:center; padding:30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ HashcatWeb</h1>
+  <span class="env" id="env">connecting…</span>
+</header>
+<div class="wrap">
+  <div class="panel" id="form">
+    <h2>New job</h2>
+    <label>Name</label>
+    <input id="f-name" placeholder="e.g. ntlm-dump-audit">
+    <label>Hash mode</label>
+    <div class="combo">
+      <input id="f-mode-search" autocomplete="off" placeholder="search 598 modes — name, number, category…">
+      <div class="combo-list" id="mode-list" hidden></div>
+    </div>
+    <div class="fmt" id="mode-format"></div>
+    <label>Hashes (one per line)</label>
+    <textarea id="f-hashes" rows="5" placeholder="paste hashes here"></textarea>
+    <label>Attack</label>
+    <div class="seg" id="f-attack">
+      <button data-a="0" class="on">Dictionary</button>
+      <button data-a="3">Mask / brute</button>
+    </div>
+    <div id="dict-opts">
+      <label>Wordlist</label>
+      <select id="f-wordlist"></select>
+      <label>Rules (optional)</label>
+      <select id="f-rules"><option value="">— none —</option></select>
+    </div>
+    <div id="mask-opts" style="display:none">
+      <label>Mask <span style="color:var(--mut)">(?l ?u ?d ?s ?a)</span></label>
+      <input id="f-mask" value="?l?l?l?l?l?l" placeholder="?l?l?l?l?l?l">
+    </div>
+    <button class="btn" id="f-submit">Start cracking</button>
+    <div class="msg" id="f-msg"></div>
+  </div>
+
+  <div>
+    <div class="panel" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="margin:0">Jobs</h2>
+      <span class="meta" id="live">● live</span>
+    </div>
+    <div id="jobs"><div class="empty">No jobs yet.</div></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let attack = '0';
+const jobsMap = new Map();
+
+// ---- searchable hash-mode combobox ----
+let allModes = [];
+let selectedMode = null;
+let filtered = [];
+let activeIdx = -1;
+const modeInput = () => $('#f-mode-search');
+const modeList = () => $('#mode-list');
+
+function filterModes(q) {
+  q = (q || '').trim().toLowerCase();
+  if (!q) return allModes;
+  const out = allModes.filter(m =>
+    m.m.includes(q) || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
+  if (/^\d+$/.test(q)) out.sort((a, b) => (a.m === q ? -1 : 0) - (b.m === q ? -1 : 0));
+  return out;
+}
+function drawModes(items) {
+  activeIdx = -1;
+  const el = modeList();
+  if (!items.length) { el.innerHTML = '<div class="combo-empty">no match</div>'; el.hidden = false; return; }
+  el.innerHTML = items.slice(0, 300).map((m, i) =>
+    `<div class="combo-item" data-i="${i}"><span class="num">${m.m}</span>${esc(m.name)}` +
+    `${m.deprecated ? '<span class="dep">deprecated</span>' : ''}` +
+    `<div class="cat">${esc(m.category)}</div></div>`).join('');
+  el.hidden = false;
+}
+function openModes(q) { filtered = filterModes(q); drawModes(filtered); }
+function selectMode(m) {
+  selectedMode = m.m;
+  modeInput().value = `${m.m} — ${m.name}`;
+  modeList().hidden = true;
+  $('#mode-format').innerHTML = m.example
+    ? `Expected format for <code>-m ${m.m}</code>:<br><code>${esc(m.example)}</code>`
+    : `<code>-m ${m.m}</code> — no example hash available`;
+}
+function setActive(i) {
+  const items = [...modeList().querySelectorAll('.combo-item')];
+  if (!items.length) return;
+  activeIdx = (i + items.length) % items.length;
+  items.forEach((el, k) => el.classList.toggle('active', k === activeIdx));
+  items[activeIdx].scrollIntoView({ block: 'nearest' });
+}
+function wireModeCombo() {
+  const inp = modeInput();
+  inp.addEventListener('focus', () => { inp.select(); openModes(''); });
+  inp.addEventListener('input', () => openModes(inp.value));
+  inp.addEventListener('keydown', e => {
+    if (modeList().hidden && e.key === 'ArrowDown') { openModes(inp.value); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(activeIdx + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(activeIdx - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (filtered[activeIdx]) selectMode(filtered[activeIdx]); }
+    else if (e.key === 'Escape') { modeList().hidden = true; }
+  });
+  modeList().addEventListener('mousedown', e => {
+    const it = e.target.closest('.combo-item'); if (!it) return;
+    e.preventDefault(); selectMode(filtered[parseInt(it.dataset.i, 10)]);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.combo')) modeList().hidden = true; });
+}
+
+async function loadLists() {
+  const [lists, env] = await Promise.all([
+    fetch('/api/lists').then(r => r.json()),
+    fetch('/api/env').then(r => r.json()).catch(() => ({})),
+  ]);
+  $('#env').textContent = env.hashcat ? env.hashcat + '  —  ' + env.bin : 'hashcat: unknown';
+  allModes = lists.modes || [];
+  modeInput().placeholder = `search ${allModes.length} modes — name, number, category…`;
+  const md5 = allModes.find(m => m.m === '0');
+  if (md5) selectMode(md5); // sensible default
+  $('#f-wordlist').innerHTML = lists.wordlists.length
+    ? lists.wordlists.map(w => `<option>${w}</option>`).join('')
+    : '<option value="">(drop files in data/wordlists)</option>';
+  if (lists.wordlists.includes('rockyou.txt')) $('#f-wordlist').value = 'rockyou.txt'; // default
+  $('#f-rules').innerHTML = '<option value="">— none —</option>' + lists.rules.map(r => {
+    const name = typeof r === 'string' ? r : r.name;
+    const count = (r && typeof r === 'object' && r.count != null) ? r.count : null;
+    const label = count != null ? `${name} — ${count.toLocaleString()} rules` : name;
+    return `<option value="${name}">${label}</option>`;
+  }).join('');
+}
+
+$('#f-attack').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  attack = b.dataset.a;
+  [...$('#f-attack').children].forEach(x => x.classList.toggle('on', x === b));
+  $('#dict-opts').style.display = attack === '0' ? '' : 'none';
+  $('#mask-opts').style.display = attack === '3' ? '' : 'none';
+});
+
+$('#f-submit').addEventListener('click', async () => {
+  const msg = $('#f-msg'); msg.className = 'msg'; msg.textContent = '';
+  if (!selectedMode) { msg.className = 'msg err'; msg.textContent = 'pick a hash mode'; return; }
+  const spec = {
+    name: $('#f-name').value.trim(),
+    mode: selectedMode,
+    hashes: $('#f-hashes').value,
+    attack,
+    wordlist: $('#f-wordlist').value,
+    rules: $('#f-rules').value,
+    mask: $('#f-mask').value.trim(),
+  };
+  $('#f-submit').disabled = true;
+  try {
+    const r = await fetch('/api/jobs', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(spec) });
+    const j = await r.json();
+    if (!r.ok) { msg.className = 'msg err'; msg.textContent = j.error || 'error'; }
+    else { msg.className = 'msg ok'; msg.textContent = 'Queued job ' + j.id; $('#f-hashes').value=''; upsert(j); }
+  } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+  $('#f-submit').disabled = false;
+});
+
+function fmtSpeed(n) {
+  if (!n) return '0 H/s';
+  const u = ['H/s','kH/s','MH/s','GH/s','TH/s']; let i=0;
+  while (n >= 1000 && i < u.length-1) { n/=1000; i++; }
+  return n.toFixed(1) + ' ' + u[i];
+}
+function fmtNum(n){ return (n||0).toLocaleString(); }
+
+function render() {
+  const el = $('#jobs');
+  const list = [...jobsMap.values()].sort((a,b)=>b.createdAt-a.createdAt);
+  if (!list.length) { el.innerHTML = '<div class="empty">No jobs yet.</div>'; return; }
+  el.innerHTML = list.map(j => {
+    const s = j.status || {};
+    const speed = (s.devices||[]).reduce((a,d)=>a+(d.speed||0),0);
+    const prog = s.progress ? (s.progress[1] ? Math.min(100, 100*s.progress[0]/s.progress[1]) : 0) : (j.state==='cracked'||j.state==='exhausted'||j.state==='partial'?100:0);
+    const eta = s.estimated_stop ? new Date(s.estimated_stop*1000).toLocaleTimeString() : '—';
+    const rec = s.recovered_hashes ? `${fmtNum(s.recovered_hashes[0])}/${fmtNum(s.recovered_hashes[1])}` : `${j.crackedCount||0}`;
+    const running = j.state === 'running';
+    const done = !running && j.state !== 'queued';
+    const qp = j.queuePosition ? ` #${j.queuePosition} in queue` : '';
+    return `<div class="job" data-id="${j.id}">
+      <div class="top">
+        <div><span class="name">${esc(j.name)}</span>
+          <div class="meta">id ${j.id} · -m ${j.mode} · -a ${j.attack}${qp}</div></div>
+        <span class="badge b-${j.state}">${j.state}</span>
+      </div>
+      <div class="bar"><div style="width:${prog.toFixed(1)}%"></div></div>
+      <div class="stats">
+        <span>speed <b>${fmtSpeed(speed)}</b></span>
+        <span>progress <b>${prog.toFixed(1)}%</b></span>
+        <span>recovered <b>${rec}</b></span>
+        <span>ETA <b>${running?eta:'—'}</b></span>
+        ${(s.devices||[]).map(d=>`<span>dev${d.device_id} <b>${fmtSpeed(d.speed)}</b></span>`).join('')}
+      </div>
+      ${j.state==='error'
+        ? `<div class="errbox">${esc(j.errorDetail || j.exitMeaning || 'unknown error')}${errorHint(j)}</div>`
+        : (j.exitMeaning && !running ? `<div class="meta">↳ ${esc(j.exitMeaning)}</div>`:'')}
+      <div class="actions">
+        ${(running||j.state==='queued') ? `<button class="btn small ghost" onclick="stopJob('${j.id}')">Stop</button>`:''}
+        ${(j.crackedCount||rec[0]!=='0') ? `<button class="btn small ghost" onclick="showCracked('${j.id}')">View cracked</button>`:''}
+        ${done ? `<button class="btn small ghost" onclick="showLog('${j.id}')">View log</button>`:''}
+        ${done ? `<button class="btn small danger" onclick="deleteJob('${j.id}')">Delete</button>`:''}
+      </div>
+      <div class="cracked" id="cr-${j.id}" style="display:none"></div>
+      <div class="logbox" id="lg-${j.id}" style="display:none"></div>
+    </div>`;
+  }).join('');
+}
+function esc(s){ return String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function upsert(j){ jobsMap.set(j.id, j); render(); }
+
+window.stopJob = async (id) => { await fetch(`/api/jobs/${id}/stop`, {method:'POST'}); };
+window.deleteJob = async (id) => {
+  if (!confirm('Delete this job and its files (hashes, potfile, cracked results)?')) return;
+  const r = await fetch(`/api/jobs/${id}`, {method:'DELETE'}).then(r=>r.json()).catch(()=>({}));
+  if (r.ok) { jobsMap.delete(id); render(); }
+  else alert('Could not delete: ' + (r.error || 'unknown'));
+};
+// Parsed cracked entries per job, so copy buttons carry only an index (never the
+// raw password, which could contain quotes and break an HTML attribute).
+const crackedCache = new Map();
+// hashcat potfile lines are "hash:plain"; the plaintext is after the LAST colon
+// (the hash itself may contain colons, e.g. salted modes). Long modes like
+// krb5tgs (-m 13100) put a 2000+ char hash before that colon, which is why the
+// password used to scroll off-screen — here the password leads, the hash trails.
+function splitCracked(line) {
+  const i = line.lastIndexOf(':');
+  if (i < 0) return { hash: line, plain: null, raw: line };
+  return { hash: line.slice(0, i), plain: line.slice(i + 1), raw: line };
+}
+function renderCracked(id, lines) {
+  const entries = lines.map(splitCracked);
+  crackedCache.set(id, entries);
+  const head = `<div class="cr-head">`
+    + `<span>${entries.length} password${entries.length === 1 ? '' : 's'} recovered</span>`
+    + `<button class="cr-copy mini" data-cr-all="${id}">Copy all passwords</button></div>`;
+  const rows = entries.map((e, i) => `<div class="cr-row">
+      <div class="cr-pw">
+        <span class="cr-pw-val">${e.plain != null ? esc(e.plain)
+          : '<span class="cr-nopw">(plaintext not stored in potfile)</span>'}</span>
+        ${e.plain != null ? `<button class="cr-copy" data-cr-pw="${id}" data-i="${i}">copy</button>` : ''}
+      </div>
+      <div class="cr-hash">
+        <span class="cr-hash-label">hash</span>
+        <span class="cr-hash-val" data-cr-tog title="${esc(e.hash)}  (click to expand)">${esc(e.hash)}</span>
+        <button class="cr-copy mini" data-cr-line="${id}" data-i="${i}">copy line</button>
+      </div>
+    </div>`).join('');
+  return head + rows;
+}
+window.showCracked = async (id) => {
+  const box = $('#cr-'+id);
+  if (box.style.display !== 'none') { box.style.display='none'; return; }
+  box.innerHTML = '<div class="cr-loading">loading…</div>';
+  box.style.display = 'block';
+  const r = await fetch(`/api/jobs/${id}/cracked`).then(r=>r.json()).catch(()=>({}));
+  const lines = (r.cracked || []).filter(Boolean);
+  box.innerHTML = lines.length ? renderCracked(id, lines) : '<div class="cr-empty">(nothing cracked yet)</div>';
+};
+
+// Clipboard that also works over plain http on a LAN, where navigator.clipboard
+// is unavailable (non-secure context): fall back to a hidden textarea + execCommand.
+async function copyText(text, btn) {
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (_) {}
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      ok = document.execCommand('copy'); ta.remove();
+    } catch (_) {}
+  }
+  if (btn) { const prev = btn.textContent; btn.textContent = ok ? 'copied' : 'copy failed';
+             setTimeout(() => { btn.textContent = prev; }, 1200); }
+}
+// Delegated handler for the cracked panel: expand a hash, or copy a password/line/all.
+document.addEventListener('click', e => {
+  const tog = e.target.closest('[data-cr-tog]');
+  if (tog) { tog.closest('.cr-hash').classList.toggle('open'); return; }
+  const btn = e.target.closest('.cr-copy'); if (!btn) return;
+  if (btn.dataset.crPw !== undefined) {
+    const en = (crackedCache.get(btn.dataset.crPw) || [])[+btn.dataset.i]; if (en) copyText(en.plain, btn);
+  } else if (btn.dataset.crLine !== undefined) {
+    const en = (crackedCache.get(btn.dataset.crLine) || [])[+btn.dataset.i]; if (en) copyText(en.raw, btn);
+  } else if (btn.dataset.crAll !== undefined) {
+    const arr = crackedCache.get(btn.dataset.crAll) || [];
+    copyText(arr.map(x => x.plain != null ? x.plain : x.raw).join('\n'), btn);
+  }
+});
+window.showLog = async (id) => {
+  const box = $('#lg-'+id);
+  if (box.style.display !== 'none') { box.style.display='none'; return; }
+  box.textContent = 'loading…'; box.style.display = 'block';
+  const r = await fetch(`/api/jobs/${id}`).then(r=>r.json()).catch(()=>({}));
+  box.textContent = (r.log && r.log.length) ? r.log.join('\n') : '(no log captured)';
+};
+// Turn common hashcat failures into an actionable one-line hint under the error.
+function errorHint(j){
+  const d = (j.errorDetail||'') + ' ' + (j.exitMeaning||'');
+  if (/token length/i.test(d))
+    return '<span class="hint">↳ The hash length doesn\'t match mode -m '+esc(j.mode)+'. This usually means the wrong hash type is selected (e.g. a 32-char hash is MD5 -m 0, not SHA1 -m 100).</span>';
+  if (/self-test/i.test(d))
+    return '<span class="hint">↳ A GPU failed the kernel self-test for this mode — its results would be wrong. Try another device, or report if persistent.</span>';
+  if (/no hashes/i.test(d))
+    return '<span class="hint">↳ Nothing was loaded — check the hash format and that -m matches it.</span>';
+  if (/CL_OUT_OF_RESOURCES|out of memory/i.test(d))
+    return '<span class="hint">↳ The GPU ran out of memory/resources — lower workload or free the GPU.</span>';
+  return '';
+}
+
+async function boot() {
+  wireModeCombo();
+  await loadLists();
+  const initial = await fetch('/api/jobs').then(r=>r.json());
+  initial.forEach(j => jobsMap.set(j.id, j));
+  render();
+  const es = new EventSource('/api/events');
+  es.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.type==='update' && d.job) upsert(d.job);
+    else if (d.type==='remove') { jobsMap.delete(d.id); render(); }
+  };
+  es.onerror = () => { $('#live').style.color = 'var(--err)'; };
+  es.onopen = () => { $('#live').style.color = 'var(--ok)'; };
+}
+boot();
+</script>
+</body>
+</html>
