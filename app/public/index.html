@@ -80,6 +80,9 @@
   .cr-pw-val { flex:1; min-width:0; font-family:ui-monospace,Menlo,Consolas,monospace;
                font-size:15px; font-weight:600; color:var(--ok); word-break:break-all; user-select:all; }
   .cr-nopw { color:var(--mut); font-weight:400; font-style:italic; font-size:12px; }
+  .cr-hex { flex:none; font-family:ui-monospace,monospace; font-size:9px; text-transform:uppercase;
+            letter-spacing:.4px; color:var(--mut); border:1px solid var(--line); border-radius:3px;
+            padding:1px 4px; cursor:help; }
   .cr-hash { display:flex; align-items:baseline; gap:8px; margin-top:5px;
              color:var(--mut); font-family:ui-monospace,monospace; font-size:11px; }
   .cr-hash-label { flex:none; text-transform:uppercase; letter-spacing:.4px; font-size:9px;
@@ -331,10 +334,27 @@ const crackedCache = new Map();
 // (the hash itself may contain colons, e.g. salted modes). Long modes like
 // krb5tgs (-m 13100) put a 2000+ char hash before that colon, which is why the
 // password used to scroll off-screen — here the password leads, the hash trails.
+// hashcat wraps a plaintext as $HEX[...] when it holds bytes that are awkward in the
+// potfile: a colon (the field separator, as in "rabbit:)"), leading/trailing spaces,
+// or non-printable / non-UTF-8 bytes. Decode it so the panel shows (and copies) the
+// real password instead of the literal $HEX[...] token. Fall back to the raw token if
+// it is not valid hex or not valid UTF-8, so copy stays round-trippable and lossless.
+function decodeHexPlain(plain) {
+  const m = /^\$HEX\[([0-9a-fA-F]*)\]$/.exec(plain);
+  if (!m || m[1].length % 2 !== 0) return { text: plain, hex: false };
+  const bytes = new Uint8Array(m[1].length / 2);
+  for (let k = 0; k < bytes.length; k++) bytes[k] = parseInt(m[1].substr(k * 2, 2), 16);
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), hex: true, token: plain };
+  } catch (_) {
+    return { text: plain, hex: false }; // not UTF-8: keep the $HEX[...] token as-is
+  }
+}
 function splitCracked(line) {
   const i = line.lastIndexOf(':');
-  if (i < 0) return { hash: line, plain: null, raw: line };
-  return { hash: line.slice(0, i), plain: line.slice(i + 1), raw: line };
+  if (i < 0) return { hash: line, plain: null, raw: line, hex: false, token: null };
+  const d = decodeHexPlain(line.slice(i + 1));
+  return { hash: line.slice(0, i), plain: d.text, raw: line, hex: d.hex, token: d.token || null };
 }
 function renderCracked(id, lines) {
   const entries = lines.map(splitCracked);
@@ -346,6 +366,7 @@ function renderCracked(id, lines) {
       <div class="cr-pw">
         <span class="cr-pw-val">${e.plain != null ? esc(e.plain)
           : '<span class="cr-nopw">(plaintext not stored in potfile)</span>'}</span>
+        ${e.hex ? `<span class="cr-hex" title="stored in potfile as ${esc(e.token)} — hex-decoded for display and copy">hex</span>` : ''}
         ${e.plain != null ? `<button class="cr-copy" data-cr-pw="${id}" data-i="${i}">copy</button>` : ''}
       </div>
       <div class="cr-hash">
