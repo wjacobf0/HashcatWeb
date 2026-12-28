@@ -279,6 +279,16 @@ function render() {
   const el = $('#jobs');
   const list = [...jobsMap.values()].sort((a,b)=>b.createdAt-a.createdAt);
   if (!list.length) { el.innerHTML = '<div class="empty">No jobs yet.</div>'; return; }
+  // A live SSE update rebuilds this whole list, which would otherwise wipe out any
+  // cracked/log panel the user has expanded (and the hash rows they toggled open).
+  // Snapshot the open panels now and restore them after the rebuild so updates
+  // never collapse the results mid-scan.
+  const openPanels = new Map();
+  el.querySelectorAll('.cracked, .logbox').forEach(p => {
+    if (p.style.display && p.style.display !== 'none') {
+      openPanels.set(p.id, { html: p.innerHTML, display: p.style.display });
+    }
+  });
   el.innerHTML = list.map(j => {
     const s = j.status || {};
     const speed = (s.devices||[]).reduce((a,d)=>a+(d.speed||0),0);
@@ -315,6 +325,12 @@ function render() {
       <div class="logbox" id="lg-${j.id}" style="display:none"></div>
     </div>`;
   }).join('');
+  // Re-apply the panels that were open before this rebuild. Their content is
+  // restored verbatim, including any hash rows the user had expanded.
+  openPanels.forEach((saved, pid) => {
+    const p = document.getElementById(pid);
+    if (p) { p.innerHTML = saved.html; p.style.display = saved.display; }
+  });
 }
 function esc(s){ return String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 
